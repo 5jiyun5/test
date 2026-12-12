@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>OO고등학교 발표 도우미</title>
+  <meta name="claude:search" content="교실 TV나 프로젝터에 띄워 쓰는 발표 수업 도우미 웹앱입니다. 쉼표로 입력한 학생 명단에서 롤링 애니메이션과 함께 발표자를 무작위로 뽑아 화면 중앙에 크게 보여주고, 1·3·5분 발표 타이머를 제공합니다. 차분한 네이비 다크 테마의 랜덤 추첨기 겸 카운트다운 타이머입니다." />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <h1 class="title">
+      <span id="schoolName" class="school" contenteditable="true" spellcheck="false" title="클릭해서 학교 이름을 바꿀 수 있어요">OO고등학교</span>
+      <span class="title-sub">발표 도우미</span>
+    </h1>
+    <p class="shortcuts" aria-hidden="true"><kbd>Space</kbd> 추첨 · <kbd>1</kbd><kbd>3</kbd><kbd>5</kbd> 타이머</p>
+  </header>
+
+  <main class="layout">
+    <!-- 추첨 -->
+    <section class="card draw" aria-labelledby="drawHeading">
+      <div class="card-head">
+        <h2 id="drawHeading">랜덤 발표자 뽑기</h2>
+        <label class="check">
+          <input type="checkbox" id="excludePicked" checked />
+          <span>이미 뽑힌 사람 제외</span>
+        </label>
+      </div>
+
+      <div class="stage" id="stage" aria-live="polite">
+        <span id="stageName" class="stage-name idle">준비 완료</span>
+      </div>
+
+      <div class="draw-actions">
+        <button id="drawBtn" class="btn btn-primary btn-xl" type="button">🎲 추첨하기</button>
+      </div>
+
+      <div class="history">
+        <div class="history-head">
+          <span>뽑힌 순서 <b id="pickedCount">0</b>명</span>
+          <button id="resetPicked" class="btn btn-ghost btn-sm" type="button">기록 초기화</button>
+        </div>
+        <ol id="pickedList" class="chips"></ol>
+      </div>
+    </section>
+
+    <!-- 타이머 -->
+    <section class="card timer" aria-labelledby="timerHeading">
+      <div class="card-head">
+        <h2 id="timerHeading">발표 타이머</h2>
+      </div>
+      <div id="timerDisplay" class="timer-display" role="timer" aria-live="off">00:00</div>
+      <div class="timer-presets">
+        <button class="btn btn-preset" data-min="1" type="button">1분</button>
+        <button class="btn btn-preset" data-min="3" type="button">3분</button>
+        <button class="btn btn-preset" data-min="5" type="button">5분</button>
+      </div>
+      <div class="timer-controls">
+        <button id="pauseBtn" class="btn btn-secondary" type="button" disabled>일시정지</button>
+        <button id="resetTimerBtn" class="btn btn-ghost" type="button">리셋</button>
+      </div>
+    </section>
+
+    <!-- 명단 -->
+    <aside class="card roster" aria-labelledby="rosterHeading">
+      <div class="card-head">
+        <h2 id="rosterHeading">학생 명단</h2>
+        <span class="count">총 <b id="totalCount">0</b>명 · 남은 인원 <b id="remainCount">0</b>명</span>
+      </div>
+      <label for="rosterInput" class="hint">이름이나 번호를 쉼표(,)로 구분해 입력하세요</label>
+      <textarea id="rosterInput" rows="6" placeholder="예) 김민준, 이서연, 박지호, 12, 13, 14"></textarea>
+      <div class="roster-actions">
+        <button id="sampleBtn" class="btn btn-ghost btn-sm" type="button">번호 1~30 채우기</button>
+        <button id="clearRoster" class="btn btn-ghost btn-sm" type="button">명단 지우기</button>
+      </div>
+    </aside>
+  </main>
+
+  <!-- 결과 팝업 -->
+  <div id="resultModal" class="modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="resultName">
+      <p class="modal-label">오늘의 발표자</p>
+      <p id="resultName" class="modal-name"></p>
+      <button id="closeModal" class="btn btn-primary" type="button">확인</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script src="script.js"></script>
+</body>
+</html>
