@@ -169,15 +169,23 @@ select:hover,select:focus{border-color:var(--accent);outline:none}
 .breakdown div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dashed var(--line);padding:5px 0}
 .breakdown span:last-child{font-family:var(--mono);color:#fff}
 .ending{border-left:4px solid var(--accent);padding:6px 0 6px 16px;margin:14px 0}
-.rank{width:100%;border-collapse:collapse;font-size:1rem}
-.rank th,.rank td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line)}
-.rank th{font-size:.8rem;color:var(--dim);font-weight:600}
-.rank td.n{font-family:var(--mono);font-weight:800;color:var(--dim);width:3em}
-.rank tr.top1 td.n{color:#f5c35b}.rank tr.top2 td.n{color:#cfd8e6}.rank tr.top3 td.n{color:#d9a679}
-.rank td.s{font-family:var(--mono);font-weight:700}
-.rank tr.me td{background:var(--accent-soft)}
-.rank tr.me td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
-.rank .sub{display:block;font-size:.78rem;color:var(--mute)}
+.tier-hero{display:grid;grid-template-columns:auto 1fr;gap:clamp(18px,3.5vw,44px);align-items:center}
+.emblem{--c:#7cc4fa;width:clamp(150px,20vw,210px);aspect-ratio:1/1.1;display:grid;place-items:center;text-align:center;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);background:linear-gradient(160deg,color-mix(in srgb,var(--c) 85%,#fff 15%),color-mix(in srgb,var(--c) 45%,#0a111f 55%));position:relative}
+.emblem::before{content:"";position:absolute;inset:7px;clip-path:inherit;background:linear-gradient(170deg,#18243b,#0c1424)}
+.emblem>div{position:relative;line-height:1.15}
+.emblem .lv{font-family:var(--mono);font-size:.75rem;letter-spacing:.2em;color:var(--dim)}
+.emblem .nm{font-size:clamp(1.5rem,3vw,2.1rem);font-weight:800;color:var(--c);margin-top:4px}
+.emblem .en{font-family:var(--mono);font-size:.72rem;letter-spacing:.16em;color:var(--c);opacity:.8;margin-top:4px}
+.tier-name{font-size:clamp(2rem,5vw,3.2rem);font-weight:800;line-height:1.15;margin:4px 0 6px}
+.next{margin-top:14px}
+.next .bar{height:10px}
+.next .bar i{background:var(--c,#7cc4fa)}
+.ladder{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:20px}
+.step{--c:#7cc4fa;border:1px solid var(--line);border-radius:12px;padding:10px 6px;text-align:center;font-size:.8rem;color:var(--mute);line-height:1.35}
+.step b{display:block;font-size:.95rem;color:inherit}
+.step.got{color:var(--c);border-color:color-mix(in srgb,var(--c) 45%,transparent)}
+.step.cur{color:var(--c);border:2px solid var(--c);background:color-mix(in srgb,var(--c) 12%,transparent)}
+@media (prefers-reduced-motion:no-preference){.emblem{animation:pop .7s cubic-bezier(.2,1.4,.4,1)}@keyframes pop{from{transform:scale(.6) rotate(-8deg);opacity:0}to{transform:none;opacity:1}}}
 .tablewrap{overflow-x:auto}
 .secstats{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:10px}
 .secstats div{text-align:center;padding:10px 6px;border:1px solid var(--line);border-radius:12px;font-size:.8rem;color:var(--dim)}
@@ -200,7 +208,8 @@ footer{margin-top:20px;text-align:center;color:var(--mute);font-size:.8rem}
   .row2{grid-template-columns:1fr}
   .actions .right{width:100%}
   .actions .right .btn{flex:1}
-  .rank .hide-sm{display:none}
+  .ladder{grid-template-columns:repeat(3,1fr)}
+  .tier-hero{grid-template-columns:1fr;justify-items:center;text-align:center}
 }
 @media (prefers-reduced-motion:no-preference){
   .panel,.fb{animation:rise .35s ease-out}
@@ -415,7 +424,14 @@ const DISCUSS=[
 
 /* ================= 상태 ================= */
 const TOTAL=CASES.length;
-const RANK_KEY="argus-ethics-ranking-v1";
+const TIERS=[
+ {min:0,name:"브론즈",en:"BRONZE",c:"#c98f62",d:"감사관 수습 과정을 막 시작했습니다. 해설을 다시 읽고 도전하면 금방 올라갈 수 있어요."},
+ {min:1300,name:"실버",en:"SILVER",c:"#c3cedd",d:"기본적인 AI 윤리 원칙을 이해하고 있습니다. 근거를 꼼꼼히 읽는 습관을 들이면 한 단계 올라갑니다."},
+ {min:1600,name:"골드",en:"GOLD",c:"#f2c35e",d:"대부분의 사건을 스스로 해결한 믿음직한 감사관입니다."},
+ {min:1900,name:"플래티넘",en:"PLATINUM",c:"#7fdccf",d:"증거를 분석하고 딜레마의 여러 관점을 고려할 줄 아는 숙련 감사관입니다."},
+ {min:2150,name:"다이아몬드",en:"DIAMOND",c:"#86c8fb",d:"정확하고 빠르며 균형 잡힌 판단을 내리는 최상위 감사관입니다."},
+ {min:2400,name:"마스터",en:"MASTER",c:"#c4a6ff",d:"거의 모든 사건을 첫 시도에 해결한 전설의 감사관. 신성시가 당신을 기억할 것입니다."}
+];
 const PROFILE_KEY="argus-ethics-profile-v1";
 let S=null, tick=null, typer=null;
 const $=id=>document.getElementById(id);
@@ -427,7 +443,6 @@ const fmt=s=>pad(Math.floor(s/60))+":"+pad(s%60);
 const elapsed=()=>S?Math.floor(((S.end||Date.now())-S.start)/1000):0;
 const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
 function store(k,v){try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}}
-function getRank(){const r=store(RANK_KEY);return Array.isArray(r)?r:[]}
 function scrollTop(){window.scrollTo({top:0,behavior:reduced?"auto":"smooth"})}
 
 function newState(name,cls){
@@ -481,15 +496,14 @@ function intro(){
       <div class="eyebrow">감사관 등록</div>
       <h2>당신은 AI 윤리 감사관입니다</h2>
       <p class="dim">5개 구역의 사건 ${TOTAL}건을 조사하고, ARGUS의 자율 전환을 최종 결정하세요.</p>
-      <div class="facts"><span class="tag">사건 ${TOTAL}건</span><span class="tag">약 20~25분</span><span class="tag dilemma">정답 없는 딜레마 4건</span><span class="tag">엔딩 4종</span></div>
+      <div class="facts"><span class="tag">사건 ${TOTAL}건</span><span class="tag">약 20~25분</span><span class="tag dilemma">정답 없는 딜레마 4건</span><span class="tag">엔딩 4종</span><span class="tag">등급 6단계</span></div>
       <form class="form" id="reg" novalidate>
         <div class="row2">
           <div class="field"><label for="cls">학번 또는 반</label><input id="cls" maxlength="12" placeholder="예: 2-3" value="${esc(p.cls||"")}" autocomplete="off"></div>
-          <div class="field"><label for="nm">이름 또는 닉네임</label><input id="nm" maxlength="12" placeholder="랭킹에 표시됩니다" value="${esc(p.name||"")}" autocomplete="off"></div>
+          <div class="field"><label for="nm">이름 또는 닉네임</label><input id="nm" maxlength="12" placeholder="결과 화면에 표시됩니다" value="${esc(p.name||"")}" autocomplete="off"></div>
         </div>
         <div class="err" id="err" role="alert"></div>
         <button class="btn primary" type="submit">조사 시작 →</button>
-        <button class="btn ghost" type="button" id="toRank">랭킹 보기</button>
       </form>
     </div>
   </section>
@@ -499,7 +513,7 @@ function intro(){
       <div class="dim">① 사건 자료를 읽고 조치를 고릅니다. 틀리면 다시 도전할 수 있지만 <b>첫 시도에 맞힐수록</b> 점수가 높습니다.</div>
       <div class="dim">② <b>힌트</b>를 쓰면 20점이 깎입니다. 첫 시도에 연속으로 맞히면 <b>콤보 보너스</b>가 붙습니다.</div>
       <div class="dim">③ <b>딜레마</b>에는 정답이 없습니다. 선택에 따라 <b>시민 신뢰·공정성·안전성</b> 지표가 바뀌고 엔딩이 달라집니다.</div>
-      <div class="dim">④ 마지막에 ARGUS의 운명을 결정하면 최종 점수와 칭호가 <b>랭킹</b>에 기록됩니다.</div>
+      <div class="dim">④ 마지막에 ARGUS의 운명을 결정하면 점수를 합산해 <b>감사관 등급</b>(브론즈~마스터)을 알려 줍니다.</div>
     </div>
   </section>`;
   $("reg").onsubmit=e=>{
@@ -509,7 +523,6 @@ function intro(){
     store(PROFILE_KEY,{name,cls});
     S=newState(name,cls);hud();startClock();briefing();
   };
-  $("toRank").onclick=()=>rankingOnly();
 }
 
 function briefing(){
@@ -700,23 +713,32 @@ function finish(){
   const base=S.score;
   const total=base+timeBonus+metricBonus+decisionBonus;
   const end=ending(),title=titleOf();
-  const entry={id:Date.now()+"-"+Math.random().toString(36).slice(2,7),name:S.name,cls:S.cls,score:total,time:sec,title,ending:end.t,date:new Date().toISOString().slice(0,10)};
-  const rank=getRank();rank.push(entry);
-  rank.sort((a,b)=>b.score-a.score||a.time-b.time);
-  store(RANK_KEY,rank.slice(0,200));
-  const pos=rank.findIndex(r=>r.id===entry.id)+1;
+  const ti=TIERS.reduce((acc,t,i)=>total>=t.min?i:acc,0),tier=TIERS[ti],nxt=TIERS[ti+1];
+  const prog=nxt?Math.round((total-tier.min)/(nxt.min-tier.min)*100):100;
   S.score=total;hud();
-  app.innerHTML=`<section class="panel">
+  app.innerHTML=`<section class="panel" style="--c:${tier.c}">
+    <div class="tier-hero">
+      <div class="emblem" style="--c:${tier.c}"><div><div class="lv">TIER ${ti+1}</div><div class="nm">${tier.name}</div><div class="en">${tier.en}</div></div></div>
+      <div>
+        <div class="eyebrow">${esc(S.cls?S.cls+" · ":"")}${esc(S.name)} 감사관 · 최종 등급</div>
+        <div class="tier-name" style="color:${tier.c}">${tier.name} 감사관</div>
+        <div class="bigscore" style="font-size:clamp(2rem,5vw,3.2rem)">${total.toLocaleString()}<span style="font-size:.45em;color:var(--dim)"> 점</span></div>
+        <p class="story" style="margin:10px 0 0">${tier.d}</p>
+        <div class="next">${nxt?`<div class="meter-top"><span>다음 등급 <b style="color:${nxt.c}">${nxt.name}</b>까지</span><strong>${(nxt.min-total).toLocaleString()}점</strong></div>`:`<div class="meter-top"><span>최고 등급에 도달했습니다</span><strong>MAX</strong></div>`}<div class="bar"><i style="width:${prog}%"></i></div></div>
+      </div>
+    </div>
+    <div class="ladder">${TIERS.map((t,i)=>`<div class="step ${i===ti?"cur":i<ti?"got":""}" style="--c:${t.c}"><b>${t.name}</b>${t.min.toLocaleString()}+</div>`).join("")}</div>
+  </section>
+  <section class="panel">
     <div class="eyebrow">ENDING ${end.k} · AUDIT COMPLETE</div>
-    <h1 style="color:var(--accent)">${end.t}</h1>
+    <h2 style="color:var(--accent)">${end.t}</h2>
     <div class="ending story">${end.d}</div>
   </section>
   <section class="result-top">
     <div class="panel">
-      <div class="eyebrow">${esc(S.cls?S.cls+" · ":"")}${esc(S.name)} 감사관</div>
-      <div class="bigscore">${total.toLocaleString()}<span style="font-size:.4em;color:var(--dim)"> 점</span></div>
-      <div class="title-badge">🏅 ${title}</div>
-      <p class="dim" style="margin:0">이 기기 랭킹 <b>${pos}위</b> / ${rank.length}명 · 소요 시간 ${fmt(sec)}</p>
+      <h3>감사 기록</h3>
+      <div class="title-badge">🏅 칭호 · ${title}</div>
+      <p class="dim" style="margin:0">소요 시간 ${fmt(sec)} · 구역별 첫 시도 정답</p>
       ${meters()}
       <div class="secstats">${SECTORS.map((x,j)=>`<div>${x.name}<strong>${S.secOk[j]}/${S.secN[j]}</strong></div>`).join("")}</div>
     </div>
@@ -733,48 +755,15 @@ function finish(){
       <p class="dim" style="margin:12px 0 0;font-size:.85rem">딜레마 선택: ${S.choices.map(x=>esc(x.title)+" "+x.pick).join(" · ")}</p>
     </div>
   </section>
-  ${rankingPanel(entry.id)}
   <section class="panel">
     <h3>함께 생각해 볼 질문</h3>
     <ol class="discuss">${DISCUSS.map(d=>`<li>${d}</li>`).join("")}</ol>
     <p class="dim" style="margin:0">오늘의 핵심 원칙: 개인정보와 권리 존중 · 공정한 데이터 · 투명성과 사실 확인 · 사람의 통제와 책임 · 지속가능성</p>
   </section>
   <div class="actions"><button class="btn ghost" id="again" type="button">처음 화면으로</button><div class="right"><button class="btn primary" id="retry" type="button">다시 도전하기 ↻</button></div></div>`;
-  bindRanking();
   $("again").onclick=()=>{intro();scrollTop()};
   $("retry").onclick=()=>{S=newState(S.name,S.cls);hud();startClock();briefing();scrollTop()};
   scrollTop();
-}
-
-/* ================= 랭킹 ================= */
-function rankingPanel(meId){
-  const r=getRank();
-  const top=r.slice(0,10);
-  const meIdx=r.findIndex(x=>x.id===meId);
-  const row=(x,i)=>`<tr class="${i<3?"top"+(i+1):""} ${x.id===meId?"me":""}"><td class="n">${i+1}</td><td><b>${esc(x.name)}</b><span class="sub">${esc(x.cls||"")}</span></td><td class="s">${x.score.toLocaleString()}</td><td class="hide-sm">${fmt(x.time)}</td><td>${esc(x.title)}<span class="sub">${esc(x.ending)}</span></td></tr>`;
-  return `<section class="panel">
-    <div class="meta"><h2 style="margin:0">🏆 감사관 랭킹 TOP 10</h2><span class="tag">이 기기에 저장된 기록</span></div>
-    ${r.length?`<div class="tablewrap"><table class="rank"><thead><tr><th>순위</th><th>감사관</th><th>점수</th><th class="hide-sm">시간</th><th>칭호 · 엔딩</th></tr></thead><tbody>
-      ${top.map(row).join("")}
-      ${meIdx>=10?`<tr><td colspan="5" class="mute" style="text-align:center">⋯</td></tr>${row(r[meIdx],meIdx)}`:""}
-    </tbody></table></div>`:`<p class="dim">아직 기록이 없습니다. 첫 번째 감사관이 되어 보세요!</p>`}
-    <div class="actions"><span class="mute" style="font-size:.85rem">동점이면 시간이 짧은 순서입니다. 결과 화면을 TV에 띄워 반 친구들과 비교해 보세요.</span>
-      ${r.length?`<button class="btn ghost hold" id="reset" type="button" title="2초 동안 길게 누르면 초기화됩니다">교사용 · 랭킹 초기화 (2초 길게 누르기)</button>`:""}</div>
-  </section>`;
-}
-function bindRanking(){
-  const b=$("reset");if(!b)return;
-  let t=null;
-  const startH=e=>{e.preventDefault();b.classList.add("holding");t=setTimeout(()=>{store(RANK_KEY,[]);b.classList.remove("holding");b.textContent="초기화되었습니다";b.disabled=true;
-    const tb=app.querySelector(".rank tbody");if(tb)tb.innerHTML=`<tr><td colspan="5" class="mute">기록이 초기화되었습니다.</td></tr>`},2000)};
-  const stopH=()=>{clearTimeout(t);b.classList.remove("holding")};
-  b.addEventListener("pointerdown",startH);
-  ["pointerup","pointerleave","pointercancel"].forEach(ev=>b.addEventListener(ev,stopH));
-  b.addEventListener("contextmenu",e=>e.preventDefault());
-}
-function rankingOnly(){
-  app.innerHTML=rankingPanel(null)+`<div class="actions"><span></span><div class="right"><button class="btn primary" id="back" type="button">← 처음 화면으로</button></div></div>`;
-  bindRanking();$("back").onclick=()=>intro();
 }
 
 intro();
