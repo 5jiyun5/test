@@ -1,0 +1,107 @@
+/* ===== 자리 배치 ===== */
+.layout {
+  display: grid;
+  gap: clamp(1rem, 2vw, 1.5rem);
+  padding: clamp(1rem, 2.5vw, 1.75rem) clamp(1rem, 3vw, 2.5rem) clamp(1.5rem, 3vw, 2.5rem);
+  grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+  align-items: start;
+}
+.side { display: flex; flex-direction: column; gap: clamp(1rem, 2vw, 1.5rem); }
+@media (min-width: 1001px) { .side { position: sticky; top: 1rem; } .room-card { min-height: calc(100dvh - 130px); } }
+@media (max-width: 1000px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+
+.room-card h2 .count { font-weight: 500; margin-left: .4rem; }
+
+.room-scroll { flex: 1; overflow-x: auto; padding-bottom: .25rem; }
+.room {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  min-width: 520px;
+  padding: clamp(1rem, 2vw, 1.5rem);
+  border-radius: 14px;
+  background: rgba(6, 11, 21, .55);
+  border: 1px solid var(--line);
+}
+.desk {
+  align-self: center;
+  padding: .55rem 2.5rem;
+  border-radius: 10px;
+  background: #22314b;
+  border: 1px solid var(--line-2);
+  color: var(--dim);
+  font-weight: 700;
+  letter-spacing: .3em;
+}
+
+.seat-grid { display: flex; flex-direction: column; gap: clamp(.45rem, 1vw, .75rem); }
+.seat-grid { --aisle: clamp(.5rem, 1.6vw, 1.4rem); }
+.seat-row {
+  display: grid;
+  column-gap: clamp(.35rem, .8vw, .6rem);
+}
+
+.seat {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1.45 / 1;
+  min-height: 52px;
+  padding: .3rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--card-2);
+  color: var(--text);
+  font: inherit;
+  font-size: clamp(.95rem, 1.7vw, 1.6rem);
+  font-weight: 700;
+  line-height: 1.15;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: background .18s, border-color .18s, transform .08s, box-shadow .18s;
+}
+.seat:hover { border-color: var(--line-2); background: #24344f; }
+.seat:active { transform: scale(.95); }
+.seat:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.seat.empty { color: var(--mute); font-weight: 500; font-size: .9rem; }
+.seat.off { background: transparent; border-style: dashed; color: transparent; }
+.seat.off::after { content: "×"; color: var(--mute); font-size: 1.1rem; }
+.seat.lock { border-color: var(--warn); box-shadow: inset 0 0 0 1px rgba(251, 191, 36, .35); }
+.seat.lock::before {
+  content: "고정";
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  color: var(--warn);
+  font-size: .68rem;
+  font-weight: 700;
+}
+.seat.selected { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); box-shadow: 0 0 0 3px rgba(124, 196, 250, .25); }
+.seat.rolling { color: var(--dim); }
+.seat.landed { animation: land .4s cubic-bezier(.2, 1.4, .4, 1) backwards; }
+@keyframes land { from { transform: scale(.7); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.room-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .75rem; }
+
+.setup { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; }
+.mode-box { display: flex; flex-direction: column; gap: .55rem; padding-top: .75rem; border-top: 1px solid var(--line); }
+.mode-box .hint { margin: 0; min-height: 2.8em; }
+
+/* ----- 인쇄 ----- */
+@media print {
+  @page { size: A4 landscape; margin: 12mm; }
+  * { transition: none !important; animation: none !important; }
+  body { background: #fff; color: #000; }
+  .topbar .appnav, .top-actions, .side, .room-actions, .room-card .seg, .toast { display: none !important; }
+  .room-card h2 .count { color: #444; }
+  .topbar { border: 0; background: none; padding: 0 0 8px; }
+  .layout { display: block; padding: 0; }
+  .card { background: none; border: 0; box-shadow: none; padding: 0; }
+  .room { background: none; border: 0; min-width: 0; padding: 0; }
+  .desk { background: #eee; border-color: #999; color: #000; }
+  .seat, .seat:hover, .seat.selected, .seat.lock { background: #fff !important; border: 1.5px solid #333 !important; box-shadow: none !important; color: #000 !important; aspect-ratio: auto; min-height: 60px; font-size: 14pt; }
+  .seat.empty, .seat.off::after { color: #999; }
+  .seat.off { border: 1px dashed #bbb !important; color: transparent !important; }
+  .seat.lock::before { display: none; }
+}

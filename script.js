@@ -1,405 +1,410 @@
-/* ===== OO고등학교 발표 도우미 ===== */
+/* ===== 발표 도우미 ===== */
 (() => {
   "use strict";
-
+  const { store, randInt, shuffle, sound, toast, initSchool, toggleFullscreen, isTyping, bindRoster } = window.CH;
   const $ = (id) => document.getElementById(id);
+  const KEY = "presentation-helper-v2";
 
-  const els = {
-    school: $("schoolName"),
-    roster: $("rosterInput"),
-    total: $("totalCount"),
-    remain: $("remainCount"),
-    exclude: $("excludePicked"),
-    drawBtn: $("drawBtn"),
-    stageName: $("stageName"),
-    pickedList: $("pickedList"),
-    pickedCount: $("pickedCount"),
-    resetPicked: $("resetPicked"),
-    sampleBtn: $("sampleBtn"),
-    clearRoster: $("clearRoster"),
-    modal: $("resultModal"),
-    resultName: $("resultName"),
-    closeModal: $("closeModal"),
-    timer: $("timerDisplay"),
-    presets: document.querySelectorAll(".btn-preset"),
-    pauseBtn: $("pauseBtn"),
-    resetTimerBtn: $("resetTimerBtn"),
-    toast: $("toast"),
-  };
-
-  /* ---------- 저장 (localStorage, 실패해도 동작) ---------- */
-  const KEY = "presentation-helper-v1";
-  const store = {
-    load() {
-      try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
-    },
-    save(data) {
-      try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* 무시 */ }
-    },
-  };
-
+  const saved = store.get(KEY, {});
+  const old = store.get("presentation-helper-v1", {});
   const state = {
-    picked: [],
+    tab: saved.tab || "pick",
+    exclude: typeof saved.exclude === "boolean" ? saved.exclude : (typeof old.exclude === "boolean" ? old.exclude : true),
+    picked: Array.isArray(saved.picked) ? saved.picked : (Array.isArray(old.picked) ? old.picked : []),
+    order: Array.isArray(saved.order) ? saved.order : [],
+    done: Array.isArray(saved.done) ? saved.done : [],
+    current: Number.isInteger(saved.current) ? saved.current : -1,
+    autoTimer: !!saved.autoTimer,
+    groupMode: saved.groupMode === "size" ? "size" : "count",
+    groupN: Number(saved.groupN) || 6,
+    groups: Array.isArray(saved.groups) ? saved.groups : [],
+    lastMin: Number(saved.lastMin) || 3,
     rolling: false,
   };
+  const persist = () => {
+    const { rolling, ...rest } = state;
+    store.set(KEY, rest);
+  };
 
-  function persist() {
-    store.save({
-      school: els.school.textContent.trim(),
-      roster: els.roster.value,
-      exclude: els.exclude.checked,
-      picked: state.picked,
-    });
-  }
+  initSchool($("schoolName"), "발표 도우미");
+  $("fsBtn").addEventListener("click", toggleFullscreen);
 
   /* ---------- 명단 ---------- */
-  function parseRoster() {
-    const seen = new Set();
-    return els.roster.value
-      .split(/[,，\n]/)
-      .map((s) => s.trim())
-      .filter((s) => s && !seen.has(s) && seen.add(s));
+  const getRoster = bindRoster({
+    input: $("rosterInput"),
+    total: $("totalCount"),
+    sampleBtn: $("sampleBtn"),
+    clearBtn: $("clearRoster"),
+    onChange: () => updateRemain(),
+  });
+
+  /* ---------- 탭 ---------- */
+  const tabs = ["pick", "order", "groups"];
+  function showTab(name) {
+    state.tab = name;
+    tabs.forEach((t) => {
+      $("tab-" + t).setAttribute("aria-selected", String(t === name));
+      $("panel-" + t).hidden = t !== name;
+    });
+    persist();
   }
+  tabs.forEach((t) => $("tab-" + t).addEventListener("click", () => showTab(t)));
+  $("tab-pick").parentElement.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const i = tabs.indexOf(state.tab);
+    const n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+    showTab(n);
+    $("tab-" + n).focus();
+  });
+
+  /* ---------- 한 명 뽑기 ---------- */
+  const els = {
+    stage: $("stageName"), draw: $("drawBtn"), exclude: $("excludePicked"),
+    remain: $("remainCount"), list: $("pickedList"), empty: $("pickedEmpty"),
+    modal: $("resultModal"), result: $("resultName"),
+  };
+  els.exclude.checked = state.exclude;
 
   function pool() {
-    const all = parseRoster();
-    if (!els.exclude.checked) return all;
+    const all = getRoster();
+    if (!state.exclude) return all;
     const done = new Set(state.picked);
     return all.filter((n) => !done.has(n));
   }
-
-  function updateCounts() {
-    els.total.textContent = parseRoster().length;
-    els.remain.textContent = pool().length;
-  }
+  function updateRemain() { els.remain.textContent = pool().length; }
 
   function renderPicked() {
-    els.pickedList.innerHTML = "";
+    els.list.innerHTML = "";
     state.picked.forEach((name, i) => {
       const li = document.createElement("li");
-      const num = document.createElement("span");
-      num.textContent = `${i + 1}.`;
-      li.append(num, document.createTextNode(name));
-      els.pickedList.appendChild(li);
+      const s = document.createElement("span");
+      s.textContent = `${i + 1}.`;
+      li.append(s, document.createTextNode(name));
+      els.list.appendChild(li);
     });
-    els.pickedCount.textContent = state.picked.length;
-    updateCounts();
+    els.empty.hidden = state.picked.length > 0;
+    updateRemain();
   }
 
-  /* ---------- 공정한 난수 ---------- */
-  function randInt(max) {
-    if (window.crypto && crypto.getRandomValues) {
-      const buf = new Uint32Array(1);
-      const limit = Math.floor(0x100000000 / max) * max;
-      let x;
-      do { crypto.getRandomValues(buf); x = buf[0]; } while (x >= limit);
-      return x % max;
-    }
-    return Math.floor(Math.random() * max);
-  }
-
-  /* ---------- 소리 (Web Audio, 외부 파일 없음) ---------- */
-  let audioCtx = null;
-  function ctx() {
-    if (!audioCtx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return null;
-      audioCtx = new AC();
-    }
-    if (audioCtx.state === "suspended") audioCtx.resume();
-    return audioCtx;
-  }
-
-  function tone(freq, start, dur, type = "sine", vol = 0.25) {
-    const ac = ctx();
-    if (!ac) return;
-    const t = ac.currentTime + start;
-    const osc = ac.createOscillator();
-    const gain = ac.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, t);
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(vol, t + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    osc.connect(gain).connect(ac.destination);
-    osc.start(t);
-    osc.stop(t + dur + 0.02);
-  }
-
-  // 북소리처럼 짧고 낮은 '둥'
-  function drumTick() {
-    const ac = ctx();
-    if (!ac) return;
-    const t = ac.currentTime;
-    const osc = ac.createOscillator();
-    const gain = ac.createGain();
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(180, t);
-    osc.frequency.exponentialRampToValueAtTime(70, t + 0.08);
-    gain.gain.setValueAtTime(0.35, t);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
-    osc.connect(gain).connect(ac.destination);
-    osc.start(t);
-    osc.stop(t + 0.12);
-  }
-
-  function fanfare() {
-    tone(523.25, 0, 0.18, "triangle", 0.22);
-    tone(659.25, 0.12, 0.18, "triangle", 0.22);
-    tone(783.99, 0.24, 0.4, "triangle", 0.25);
-  }
-
-  function alarm() {
-    for (let i = 0; i < 3; i++) tone(880, i * 0.35, 0.22, "square", 0.12);
-  }
-
-  /* ---------- 토스트 ---------- */
-  let toastTimer;
-  function toast(msg) {
-    els.toast.textContent = msg;
-    els.toast.hidden = false;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (els.toast.hidden = true), 2600);
-  }
-
-  /* ---------- 추첨 ---------- */
   const ROLL_MS = 2000;
-
   function draw() {
     if (state.rolling) return;
-    const all = parseRoster();
-    if (all.length === 0) {
-      toast("먼저 오른쪽(아래) 명단에 이름이나 번호를 입력해 주세요.");
-      els.roster.focus();
-      return;
-    }
-    const candidates = pool();
-    if (candidates.length === 0) {
-      toast("모든 학생이 뽑혔어요. '기록 초기화'를 누르면 다시 시작합니다.");
-      return;
-    }
-
-    ctx(); // 사용자 동작 시점에 오디오 활성화
-    const winner = candidates[randInt(candidates.length)];
+    if (!getRoster().length) { toast("먼저 명단에 이름이나 번호를 입력해 주세요."); $("rosterInput").focus(); return; }
+    const c = pool();
+    if (!c.length) { toast("모두 뽑혔어요. '기록 초기화'를 누르면 다시 시작합니다."); return; }
+    sound.unlock();
+    const winner = c[randInt(c.length)];
     state.rolling = true;
-    els.drawBtn.disabled = true;
-    els.stageName.className = "stage-name rolling";
-
+    els.draw.disabled = true;
+    els.stage.className = "stage-name rolling";
     const start = performance.now();
     let last = "";
-
     const step = () => {
-      const elapsed = performance.now() - start;
-      if (elapsed >= ROLL_MS) {
-        finish(winner);
-        return;
-      }
-      let name;
-      do {
-        name = candidates.length > 1 ? candidates[randInt(candidates.length)] : candidates[0];
-      } while (candidates.length > 1 && name === last);
-      last = name;
-      els.stageName.textContent = name;
-      drumTick();
-      // 처음엔 빠르게(약 45ms), 끝날수록 느리게(약 260ms)
-      const p = elapsed / ROLL_MS;
-      const delay = 45 + 215 * p * p;
-      setTimeout(step, delay);
+      const t = performance.now() - start;
+      if (t >= ROLL_MS) return finish(winner);
+      let n;
+      do { n = c[randInt(c.length)]; } while (c.length > 1 && n === last);
+      last = n;
+      els.stage.textContent = n;
+      sound.drum();
+      const p = t / ROLL_MS;
+      setTimeout(step, 45 + 215 * p * p);
     };
     step();
   }
-
   function finish(winner) {
-    els.stageName.textContent = winner;
-    els.stageName.className = "stage-name";
-    void els.stageName.offsetWidth; // 애니메이션 재시작
-    els.stageName.className = "stage-name picked";
-
+    els.stage.textContent = winner;
+    els.stage.className = "stage-name";
+    void els.stage.offsetWidth;
+    els.stage.className = "stage-name picked";
     state.picked.push(winner);
+    state.rolling = false;
+    els.draw.disabled = false;
     renderPicked();
     persist();
-
-    fanfare();
-    els.resultName.textContent = winner;
+    sound.fanfare();
+    els.result.textContent = winner;
     els.modal.hidden = false;
-    els.closeModal.focus();
+    $("closeModal").focus();
+  }
+  function closeModal() { els.modal.hidden = true; els.draw.focus(); }
 
-    state.rolling = false;
-    els.drawBtn.disabled = false;
+  els.draw.addEventListener("click", draw);
+  $("closeModal").addEventListener("click", closeModal);
+  els.modal.addEventListener("click", (e) => { if (e.target === els.modal) closeModal(); });
+  els.exclude.addEventListener("change", () => { state.exclude = els.exclude.checked; updateRemain(); persist(); });
+  $("resetPicked").addEventListener("click", () => {
+    state.picked = [];
+    els.stage.textContent = "준비 완료";
+    els.stage.className = "stage-name idle";
+    renderPicked();
+    persist();
+    toast("뽑힌 기록을 초기화했어요.");
+  });
+
+  /* ---------- 발표 순서 ---------- */
+  const oEls = { list: $("orderList"), now: $("nowName"), next: $("nextName"), progress: $("orderProgress"), auto: $("autoTimer") };
+  oEls.auto.checked = state.autoTimer;
+
+  function nextUndone(from) {
+    for (let i = from + 1; i < state.order.length; i++) if (!state.done.includes(i)) return i;
+    return -1;
   }
 
-  function closeModal() {
-    els.modal.hidden = true;
-    els.drawBtn.focus();
+  function renderOrder(animate) {
+    oEls.list.innerHTML = "";
+    state.order.forEach((name, i) => {
+      const li = document.createElement("li");
+      if (state.done.includes(i)) li.className = "done";
+      if (i === state.current) li.className = "current";
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dataset.i = i;
+      if (animate) b.style.animationDelay = `${Math.min(i * 35, 900)}ms`;
+      else b.style.animation = "none";
+      const num = document.createElement("span");
+      num.className = "num";
+      num.textContent = state.done.includes(i) ? "✓" : i + 1;
+      const label = document.createElement("span");
+      label.textContent = name;
+      b.append(num, label);
+      li.appendChild(b);
+      oEls.list.appendChild(li);
+    });
+    const cur = state.order[state.current];
+    const nx = state.order[nextUndone(state.current)];
+    oEls.now.textContent = cur ?? (state.order.length && state.done.length === state.order.length ? "모두 끝!" : "—");
+    oEls.next.textContent = nx ?? "—";
+    oEls.progress.textContent = `${state.done.length} / ${state.order.length}`;
   }
+
+  function bumpNow() {
+    oEls.now.classList.remove("bump");
+    void oEls.now.offsetWidth;
+    oEls.now.classList.add("bump");
+  }
+
+  function shuffleOrder() {
+    const all = getRoster();
+    if (!all.length) { toast("먼저 명단에 이름이나 번호를 입력해 주세요."); $("rosterInput").focus(); return; }
+    sound.unlock();
+    state.order = shuffle(all);
+    state.done = [];
+    state.current = 0;
+    renderOrder(true);
+    bumpNow();
+    for (let i = 0; i < 6; i++) setTimeout(sound.drum, i * 70);
+    setTimeout(sound.fanfare, 450);
+    persist();
+  }
+
+  function nextPresenter() {
+    if (!state.order.length) { shuffleOrder(); return; }
+    if (state.current >= 0 && !state.done.includes(state.current)) state.done.push(state.current);
+    const n = nextUndone(state.current);
+    const fallback = state.order.findIndex((_, i) => !state.done.includes(i));
+    state.current = n !== -1 ? n : fallback;
+    if (state.current === -1) toast("모든 학생이 발표를 마쳤어요.");
+    else {
+      sound.click();
+      bumpNow();
+      if (state.autoTimer) startTimer(state.lastMin);
+    }
+    renderOrder(false);
+    persist();
+  }
+
+  oEls.list.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-i]");
+    if (!b) return;
+    const i = Number(b.dataset.i);
+    state.done = state.done.filter((d) => d !== i);
+    state.current = i;
+    renderOrder(false);
+    bumpNow();
+    persist();
+  });
+  $("shuffleOrder").addEventListener("click", shuffleOrder);
+  $("nextBtn").addEventListener("click", nextPresenter);
+  oEls.auto.addEventListener("change", () => { state.autoTimer = oEls.auto.checked; persist(); });
+
+  /* ---------- 모둠 나누기 ---------- */
+  const gEls = { count: $("modeCount"), size: $("modeSize"), n: $("groupN"), unit: $("groupUnit"), grid: $("groupGrid"), empty: $("groupEmpty") };
+  function setMode(m) {
+    state.groupMode = m;
+    gEls.count.setAttribute("aria-pressed", String(m === "count"));
+    gEls.size.setAttribute("aria-pressed", String(m === "size"));
+    gEls.unit.textContent = m === "count" ? "개 모둠" : "명씩";
+    persist();
+  }
+  gEls.n.value = state.groupN;
+  setMode(state.groupMode);
+  gEls.count.addEventListener("click", () => setMode("count"));
+  gEls.size.addEventListener("click", () => setMode("size"));
+  gEls.n.addEventListener("change", () => {
+    state.groupN = Math.max(1, Math.min(30, Math.round(Number(gEls.n.value) || 1)));
+    gEls.n.value = state.groupN;
+    persist();
+  });
+
+  function renderGroups(animate) {
+    gEls.grid.innerHTML = "";
+    state.groups.forEach((members, gi) => {
+      const box = document.createElement("article");
+      box.className = "group";
+      box.style.animationDelay = animate ? `${gi * 80}ms` : "0ms";
+      if (!animate) box.style.animation = "none";
+      const h = document.createElement("h3");
+      h.textContent = `${gi + 1}모둠`;
+      const sm = document.createElement("small");
+      sm.textContent = `${members.length}명`;
+      h.appendChild(sm);
+      const ul = document.createElement("ul");
+      members.forEach((m) => {
+        const li = document.createElement("li");
+        li.textContent = m;
+        ul.appendChild(li);
+      });
+      box.append(h, ul);
+      gEls.grid.appendChild(box);
+    });
+    gEls.empty.hidden = state.groups.length > 0;
+  }
+
+  function makeGroups() {
+    const all = getRoster();
+    if (!all.length) { toast("먼저 명단에 이름이나 번호를 입력해 주세요."); $("rosterInput").focus(); return; }
+    gEls.n.dispatchEvent(new Event("change"));
+    const n = state.groupN;
+    let count = state.groupMode === "count" ? n : Math.ceil(all.length / n);
+    count = Math.max(1, Math.min(count, all.length));
+    const list = shuffle(all);
+    const groups = Array.from({ length: count }, () => []);
+    list.forEach((name, i) => groups[i % count].push(name));
+    state.groups = groups;
+    sound.unlock();
+    for (let i = 0; i < 6; i++) setTimeout(sound.drum, i * 70);
+    setTimeout(sound.fanfare, 450);
+    renderGroups(true);
+    persist();
+  }
+  $("makeGroups").addEventListener("click", makeGroups);
 
   /* ---------- 타이머 ---------- */
-  const timer = {
-    endAt: 0,
-    remaining: 0, // ms
-    running: false,
-    raf: 0,
+  const tEls = { display: $("timerDisplay"), pause: $("pauseBtn"), presets: document.querySelectorAll(".preset") };
+  const timer = { endAt: 0, remaining: 0, running: false, raf: 0 };
+
+  const fmt = (ms) => {
+    const s = Math.max(0, Math.ceil(ms / 1000));
+    return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
   };
-
-  function fmt(ms) {
-    const total = Math.max(0, Math.ceil(ms / 1000));
-    const m = String(Math.floor(total / 60)).padStart(2, "0");
-    const s = String(total % 60).padStart(2, "0");
-    return `${m}:${s}`;
+  function paint(ms) {
+    tEls.display.textContent = fmt(ms);
+    const s = Math.ceil(ms / 1000);
+    tEls.display.classList.toggle("warning", s <= 30 && s > 0 && (timer.running || timer.remaining > 0));
   }
-
-  function paintTimer(ms) {
-    els.timer.textContent = fmt(ms);
-    const sec = Math.ceil(ms / 1000);
-    els.timer.classList.toggle("warning", timer.running && sec <= 30 && sec > 0);
-  }
-
   function tick() {
     if (!timer.running) return;
     const left = timer.endAt - Date.now();
-    if (left <= 0) {
-      timeUp();
-      return;
-    }
-    paintTimer(left);
+    if (left <= 0) return timeUp();
+    paint(left);
     timer.raf = requestAnimationFrame(tick);
   }
-
-  function startTimer(min, btn) {
-    ctx();
+  function startTimer(min) {
+    sound.unlock();
     cancelAnimationFrame(timer.raf);
-    timer.remaining = min * 60 * 1000;
+    state.lastMin = min;
+    persist();
+    timer.remaining = min * 60000;
     timer.endAt = Date.now() + timer.remaining;
     timer.running = true;
-    els.timer.classList.remove("done", "warning");
-    els.presets.forEach((b) => b.classList.toggle("active", b === btn));
-    els.pauseBtn.disabled = false;
-    els.pauseBtn.textContent = "일시정지";
+    tEls.display.classList.remove("done", "warning");
+    tEls.presets.forEach((b) => b.classList.toggle("active", Number(b.dataset.min) === min));
+    tEls.pause.disabled = false;
+    tEls.pause.textContent = "일시정지";
     tick();
   }
-
   function togglePause() {
     if (timer.running) {
       timer.remaining = timer.endAt - Date.now();
       timer.running = false;
       cancelAnimationFrame(timer.raf);
-      els.pauseBtn.textContent = "재개";
+      tEls.pause.textContent = "재개";
     } else if (timer.remaining > 0) {
       timer.endAt = Date.now() + timer.remaining;
       timer.running = true;
-      els.pauseBtn.textContent = "일시정지";
+      tEls.pause.textContent = "일시정지";
       tick();
     }
   }
-
+  function addTime(ms) {
+    if (timer.running) timer.endAt += ms;
+    else if (timer.remaining > 0) { timer.remaining += ms; paint(timer.remaining); }
+    else {
+      timer.remaining = ms;
+      timer.endAt = Date.now() + ms;
+      timer.running = true;
+      tEls.display.classList.remove("done");
+      tEls.pause.disabled = false;
+      tEls.pause.textContent = "일시정지";
+      tick();
+    }
+  }
   function resetTimer() {
     cancelAnimationFrame(timer.raf);
     timer.running = false;
     timer.remaining = 0;
-    els.timer.classList.remove("done", "warning");
-    els.presets.forEach((b) => b.classList.remove("active"));
-    els.pauseBtn.disabled = true;
-    els.pauseBtn.textContent = "일시정지";
-    paintTimer(0);
+    tEls.display.classList.remove("done", "warning");
+    tEls.presets.forEach((b) => b.classList.remove("active"));
+    tEls.pause.disabled = true;
+    tEls.pause.textContent = "일시정지";
+    paint(0);
   }
-
   function timeUp() {
     timer.running = false;
     timer.remaining = 0;
-    paintTimer(0);
-    els.timer.classList.remove("warning");
-    els.timer.classList.add("done");
-    els.pauseBtn.disabled = true;
-    alarm();
+    paint(0);
+    tEls.display.classList.remove("warning");
+    tEls.display.classList.add("done");
+    tEls.pause.disabled = true;
+    sound.alarm();
   }
-
-  // 탭이 백그라운드였다가 돌아와도 시간이 맞도록
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && timer.running) {
-      cancelAnimationFrame(timer.raf);
-      tick();
-    }
+    if (!document.hidden && timer.running) { cancelAnimationFrame(timer.raf); tick(); }
   });
-  // 백그라운드에서도 종료 시점을 놓치지 않도록 보조 확인
-  setInterval(() => {
-    if (timer.running && timer.endAt - Date.now() <= 0) timeUp();
-  }, 500);
+  setInterval(() => { if (timer.running && timer.endAt <= Date.now()) timeUp(); }, 500);
 
-  /* ---------- 이벤트 ---------- */
-  els.drawBtn.addEventListener("click", draw);
-  els.closeModal.addEventListener("click", closeModal);
-  els.modal.addEventListener("click", (e) => { if (e.target === els.modal) closeModal(); });
-
-  els.roster.addEventListener("input", () => { updateCounts(); persist(); });
-  els.exclude.addEventListener("change", () => { updateCounts(); persist(); });
-
-  els.resetPicked.addEventListener("click", () => {
-    state.picked = [];
-    renderPicked();
-    persist();
-    els.stageName.textContent = "준비 완료";
-    els.stageName.className = "stage-name idle";
-    toast("뽑힌 기록을 초기화했어요.");
+  tEls.presets.forEach((b) => b.addEventListener("click", () => startTimer(Number(b.dataset.min))));
+  $("customForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const v = Number($("customMin").value);
+    if (!(v > 0)) { toast("시간을 분 단위 숫자로 입력해 주세요. (예: 2, 1.5)"); return; }
+    startTimer(Math.min(99, Math.round(v * 2) / 2));
   });
+  tEls.pause.addEventListener("click", togglePause);
+  $("plusBtn").addEventListener("click", () => addTime(30000));
+  $("resetTimerBtn").addEventListener("click", resetTimer);
 
-  els.sampleBtn.addEventListener("click", () => {
-    els.roster.value = Array.from({ length: 30 }, (_, i) => i + 1).join(", ");
-    updateCounts();
-    persist();
-  });
-
-  els.clearRoster.addEventListener("click", () => {
-    if (!els.roster.value.trim()) return;
-    els.roster.value = "";
-    updateCounts();
-    persist();
-    els.roster.focus();
-  });
-
-  els.presets.forEach((btn) =>
-    btn.addEventListener("click", () => startTimer(Number(btn.dataset.min), btn))
-  );
-  els.pauseBtn.addEventListener("click", togglePause);
-  els.resetTimerBtn.addEventListener("click", resetTimer);
-
-  // 학교 이름 편집
-  els.school.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { e.preventDefault(); els.school.blur(); }
-  });
-  els.school.addEventListener("blur", () => {
-    const name = els.school.textContent.trim() || "OO고등학교";
-    els.school.textContent = name;
-    document.title = `${name} 발표 도우미`;
-    persist();
-  });
-
-  // 단축키
+  /* ---------- 단축키 ---------- */
   document.addEventListener("keydown", (e) => {
-    const t = e.target;
-    const typing = t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.isContentEditable;
     if (e.key === "Escape" && !els.modal.hidden) { closeModal(); return; }
-    if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
-
+    if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === "Space") {
+      if (e.target.tagName === "BUTTON") return; // 버튼에 포커스가 있으면 기본 동작
       e.preventDefault();
       if (!els.modal.hidden) closeModal();
-      else draw();
-    } else if (e.key === "1" || e.key === "3" || e.key === "5") {
-      const btn = [...els.presets].find((b) => b.dataset.min === e.key);
-      startTimer(Number(e.key), btn);
-    }
+      else if (state.tab === "pick") draw();
+      else if (state.tab === "order") nextPresenter();
+      else makeGroups();
+    } else if (["1", "3", "5"].includes(e.key)) startTimer(Number(e.key));
+    else if (e.key === "f" || e.key === "F") toggleFullscreen();
   });
 
-  /* ---------- 초기화 ---------- */
-  const saved = store.load();
-  if (saved.school) {
-    els.school.textContent = saved.school;
-    document.title = `${saved.school} 발표 도우미`;
-  }
-  if (typeof saved.roster === "string") els.roster.value = saved.roster;
-  if (typeof saved.exclude === "boolean") els.exclude.checked = saved.exclude;
-  if (Array.isArray(saved.picked)) state.picked = saved.picked.filter((x) => typeof x === "string");
-
+  /* ---------- 시작 ---------- */
+  if (state.current >= state.order.length) state.current = -1;
+  showTab(tabs.includes(state.tab) ? state.tab : "pick");
   renderPicked();
-  paintTimer(0);
+  renderOrder(false);
+  renderGroups(false);
+  paint(0);
 })();
